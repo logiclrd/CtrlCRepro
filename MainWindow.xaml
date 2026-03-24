@@ -13,6 +13,17 @@
     </Grid.RowDefinitions>
 
     <TextBox Grid.Row="0" AcceptsReturn="true" IsReadOnly="true" Name="txtOutput" />
-    <Button Grid.Row="1" Name="cmdLaunch" Click="cmdLaunch_Click">Launch</Button>
+
+    <UniformGrid Rows="1" Grid.Row="1">
+      <UniformGrid Name="ugLaunch" Columns="2">
+        <Button Tag="P-" Click="cmdLaunch_Click">ping</Button>
+        <Button Tag="C-" Click="cmdLaunch_Click">CMD</Button>
+        <Button Tag="PN" Click="cmdLaunch_Click">ping (new process group)</Button>
+        <Button Tag="CN" Click="cmdLaunch_Click">CMD (new process group)</Button>
+      </UniformGrid>
+      <Button Name="cmdInjectExit" Click="cmdInjectExit_Click">exit</Button>
+      <Button Name="cmdInjectEnter" Click="cmdInjectEnter_Click">Enter</Button>
+      <Button Name="cmdCtrlC" Click="cmdCtrlC_Click">Ctrl+C</Button>
+    </UniformGrid>
   </Grid>
 </Window>

@@ -2,7 +2,9 @@
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace CtrlCRepro;
@@ -28,42 +30,79 @@ public partial class MainWindow : Window
 		}
 
 		txtOutput.AppendText(text);
+		txtOutput.ScrollToEnd();
 	}
+
+	Stream? _stdin;
 
 	private void cmdLaunch_Click(object sender, RoutedEventArgs e)
 	{
 		string system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
 
-		void CtrlCAfterDelay(Stream stdin)
-		{
-			Task.Run(
-				() =>
-				{
-					Thread.Sleep(1250);
+		ugLaunch.IsEnabled = false;
 
-					stdin.WriteByte(3);
-					DisplayOutput("[[SENT \\x03]]");
-				});
+		var cmdLaunch = (Button)sender;
+
+		string config = cmdLaunch.Tag.ToString() ?? "CN";
+
+		string programFile;
+		string arguments;
+		ProcessCreationFlags additionalFlags;
+
+		switch (config[0])
+		{
+			case 'C':
+				programFile = Path.Combine(system32, "cmd.exe");
+				arguments = "";
+				break;
+			case 'P':
+				programFile = Path.Combine(system32, "ping.exe");
+				arguments = "-n 8 127.0.0.1";
+				break;
+			default:
+				return;
 		}
 
-		cmdLaunch.IsEnabled = false;
+		arguments = Path.GetFileName(programFile) + " " + arguments;
+
+		additionalFlags = 0;
+
+		if (config[1] == 'N')
+			additionalFlags |= ProcessCreationFlags.NewProcessGroup;
 
 		Task.Run(
 			() =>
 			{
 				LaunchProcessInPseudoConsole(
-					Path.Combine(system32, "ping.exe"),
-					"ping 127.0.0.1",
-					stdinReady: CtrlCAfterDelay);
+					programFile,
+					arguments,
+					additionalFlags,
+					stdin => _stdin = stdin);
 			}).ContinueWith(
 			_ =>
 			{
-				cmdLaunch.IsEnabled = true;
+				ugLaunch.IsEnabled = true;
+				_stdin = null;
 			},
 			TaskScheduler.FromCurrentSynchronizationContext());
 	}
 
-	void LaunchProcessInPseudoConsole(string fileName, string arguments, Action<Stream> stdinReady)
+	private void cmdInjectExit_Click(object sender, RoutedEventArgs e)
+	{
+		_stdin?.Write(Encoding.ASCII.GetBytes("exit"));
+	}
+
+	private void cmdInjectEnter_Click(object sender, RoutedEventArgs e)
+	{
+		_stdin?.WriteByte(13);
+	}
+
+	private void cmdCtrlC_Click(object sender, RoutedEventArgs e)
+	{
+		_stdin?.WriteByte(3);
+	}
+
+	void LaunchProcessInPseudoConsole(string fileName, string arguments, ProcessCreationFlags additionalFlags, Action<Stream> stdinReady)
 	{
 		var size =
 			new COORD()
@@ -158,8 +197,8 @@ public partial class MainWindow : Window
 							lpProcessAttributes: ref processSecurityAttributes,
 							lpThreadAttributes: ref threadSecurityAttributes,
 							bInheritHandles: false,
+							additionalFlags |
 							ProcessCreationFlags.DefaultErrorMode |
-							ProcessCreationFlags.NewProcessGroup |
 							ProcessCreationFlags.ExtendedStartupInfoPresent |
 							ProcessCreationFlags.InheritParentAffinity,
 							lpEnvironment: IntPtr.Zero, // copy this process'
